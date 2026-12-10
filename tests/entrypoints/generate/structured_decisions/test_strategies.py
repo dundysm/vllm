@@ -667,6 +667,20 @@ async def test_joint_schema_reads_every_question_at_once(joint_schema):
 
 
 @pytest.mark.asyncio
+async def test_joint_schema_read_keeps_the_data_parallel_rank(joint_schema):
+    serving, engine, _ = joint_schema
+    raw_request = Request(
+        {"type": "http", "headers": [(b"x-data-parallel-rank", b"1")]}
+    )
+    response = await serving.create_decision(
+        StructuredDecisionRequest(**JOINT_SCHEMA_REQUEST), raw_request
+    )
+    assert isinstance(response, StructuredDecisionResponse)
+    engine.encode.assert_called_once()
+    assert engine.encode.call_args.kwargs.get("data_parallel_rank") == 1
+
+
+@pytest.mark.asyncio
 async def test_joint_schema_rejects_instructions(joint_schema):
     serving, engine, _ = joint_schema
     response = await serving.create_decision(
@@ -927,6 +941,21 @@ async def test_d3_reads_each_question_with_its_own_codes(d3):
         len(p["prompt_token_ids"]) for p in prompts
     )
     assert response.usage.output_tokens == 0
+
+
+@pytest.mark.asyncio
+async def test_d3_reads_keep_the_data_parallel_rank(d3):
+    serving, engine, _ = d3
+    raw_request = Request(
+        {"type": "http", "headers": [(b"x-data-parallel-rank", b"1")]}
+    )
+    response = await serving.create_decision(
+        StructuredDecisionRequest(**D3_REQUEST), raw_request
+    )
+    assert isinstance(response, StructuredDecisionResponse)
+    assert engine.encode.call_count == 3
+    for call in engine.encode.call_args_list:
+        assert call.kwargs.get("data_parallel_rank") == 1
 
 
 @pytest.mark.asyncio
